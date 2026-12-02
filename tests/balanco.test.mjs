@@ -111,5 +111,26 @@ const ops3 = montarOperacoes({ carteira: EU, txs: [
 const r3 = resumir(simular({ operacoes: ops3, preco, agora: { saldos: { BRL: 10.5, USD: 0, BTC: 0, ETH: 0, POL: 0 }, pol: 0, unix: hoje.getTime() / 1000 } }), 0, ops3);
 ok("Uniswap: tirou 10,50 de 10 colocados = +0,50", perto(r3.investir, 0.5) && perto(r3.sobra, 0), `investir=${r3.investir} sobra=${r3.sobra}`);
 
+// Criador da rede: resgate em que metade da taxa volta para ele, e taxa recebida da operação de outra pessoa
+const PT = { ...PROT, tesouro: EU };
+const opsT = montarOperacoes({ carteira: EU, txs: [
+  { hash: "0xb1", timestamp: diaAtras(2), block_number: 1, status: "ok", fee: { value: "0" }, from: { hash: EU }, to: { hash: PROT.reserva, is_contract: true } },
+  { hash: "0xb2", timestamp: diaAtras(1), block_number: 2, status: "ok", fee: { value: "0" }, from: { hash: P }, to: { hash: PROT.reserva, is_contract: true } },
+], transferencias: [
+  { transaction_hash: "0xb1", timestamp: diaAtras(2), log_index: 0, total: { value: wei(10) }, token: { address_hash: BRLS, type: "ERC-20" }, from: { hash: EU }, to: { hash: PROT.reserva } },
+  { transaction_hash: "0xb1", timestamp: diaAtras(2), log_index: 1, total: { value: wei(9.99) }, token: { address_hash: BRZ, type: "ERC-20" }, from: { hash: PROT.reserva }, to: { hash: EU } },
+  { transaction_hash: "0xb1", timestamp: diaAtras(2), log_index: 2, total: { value: wei(0.005) }, token: { address_hash: BRLS, type: "ERC-20" }, from: { hash: PROT.reserva }, to: { hash: EU } },
+  { transaction_hash: "0xb2", timestamp: diaAtras(1), log_index: 0, total: { value: wei(0.05) }, token: { address_hash: BRLS, type: "ERC-20" }, from: { hash: PROT.reserva }, to: { hash: EU } },
+], internas: [], tokens: TOKENS, protocolo: PT });
+const b1 = opsT.find((o) => o.hash === "0xb1"), b2 = opsT.find((o) => o.hash === "0xb2");
+ok("mesma moeda dos dois lados vira um número só", b1.titulo === "Trocou BRLS por BRZ na Reserva" && b1.itens.length === 2 && perto(b1.itens.find((i) => i.sim === "BRLS").qtd, 9.995, 1e-9), b1.titulo);
+ok("taxa recebida pelo criador vira receita separada", b2.titulo === "Recebeu taxas da rede (criador)" && b2.taxaCriador);
+const rT = resumir(simular({ operacoes: opsT, preco, agora: { saldos: { BRL: 0.045, USD: 0, BTC: 0, ETH: 0, POL: 0 }, pol: 0, unix: hoje.getTime() / 1000 } }), 0, opsT);
+ok("taxas do criador somadas à parte", perto(rT.taxasCriador, 0.05) && perto(rT.troca, 0.005));
+
+// Posição da Uniswap lida na rede: o que mudou lá dentro é resultado de investir, não ajuste
+const r4 = resumir(simular({ operacoes: [ops3[0]], preco, agora: { saldos: { BRL: 0, USD: 0, BTC: 0, ETH: 0, POL: 0 }, pol: 0, uniswap: { BRL: 4, USD: 1, BTC: 0, ETH: 0, POL: 0 }, unix: hoje.getTime() / 1000 } }), 0, [ops3[0]]);
+ok("Uniswap lida na rede: 10 reais viraram 4 reais + 1 dólar", perto(r4.investir, 4 + 5.5 - 10) && perto(r4.sobra, 0) && perto(r4.uniswap.USD, 1), `investir=${r4.investir} ajuste=${r4.ajuste}`);
+
 console.log(`\n${total - falhas}/${total} verificações passaram.`);
 if (falhas) process.exit(1);

@@ -89,20 +89,37 @@ export function montarOperacoes(d) {
     }
     if (extra.recebido > 0 && !o.itens.some((i) => i.nativo && i.dir > 0 && i.interna)) o.itens.push({ sim: "POL", tipo: "POL", nativo: true, qtd: extra.recebido, dir: 1, outro: o.para, contrato: true });
   }
-  return [...mapa.values()].sort((a, b) => a.unix - b.unix || a.bloco - b.bloco).map((o) => classificar(o, P));
+  // Mesma moeda entrando e saindo na mesma operação vira um número só (ex.: resgate na Reserva em que o
+  // criador da rede recebe de volta a metade da taxa): "Trocou BRLS por BRZ", não "BRLS por BRZ e BRLS".
+  for (const o of mapa.values()) {
+    o.contrapartes = [...new Set(o.itens.map((i) => i.outro))];
+    const porSim = new Map();
+    for (const i of o.itens) {
+      const k = i.nativo ? "POL*" : i.sim;
+      const a = porSim.get(k);
+      if (!a) porSim.set(k, { ...i, liquido: i.dir * i.qtd });
+      else { a.liquido += i.dir * i.qtd; if (i.interna) a.interna = true; }
+    }
+    o.itens = [...porSim.values()].filter((i) => Math.abs(i.liquido) > 1e-12).map(({ liquido, ...i }) => ({ ...i, qtd: Math.abs(liquido), dir: liquido > 0 ? 1 : -1 }));
+  }
+  return [...mapa.values()].sort((a, b) => a.unix - b.unix || a.bloco - b.bloco).map((o) => classificar(o, P, eu));
 }
 
 /** Em que gaveta cada operação cai. Escrito para a pessoa: "Trocou BRZ por BRLS", "Pagou um trabalho". */
-export function classificar(o, P = {}) {
+export function classificar(o, P = {}, eu = "") {
   const ent = o.itens.filter((i) => i.dir > 0), sai = o.itens.filter((i) => i.dir < 0);
   const nomes = (l) => [...new Set(l.map((i) => (i.sim === "WPOL" ? "POL" : i.sim)))].join(" e ");
-  const com = (end) => o.itens.some((i) => i.outro === end);
+  const com = (end) => !!end && (o.contrapartes || o.itens.map((i) => i.outro)).includes(end);
   let cat = "taxa", titulo = o.metodo ? "Operação sem movimento de moedas" : "Operação na rede";
   if (!o.ok) { cat = "taxa"; titulo = "Operação que falhou (só a taxa foi cobrada)"; }
   else if (P.cofre && (o.para === P.cofre || com(P.cofre))) { cat = "cofre"; titulo = "Cofre cripto"; }
   else if (P.nfpm && o.para === P.nfpm) { cat = "investir"; titulo = sai.length && !ent.length ? "Colocou na Uniswap" : ent.length && !sai.length ? "Tirou da Uniswap" : "Ajustou a posição na Uniswap"; }
   else if (P.wpol && o.para === P.wpol && ent.length + sai.length) { cat = "embrulho"; titulo = sai.some((i) => i.nativo) ? "Converteu POL em WPOL" : "Converteu WPOL em POL"; }
   else if (ent.length && sai.length) { cat = "troca"; titulo = `Trocou ${nomes(sai)} por ${nomes(ent)}`; if (P.reserva && o.para === P.reserva) titulo += " na Reserva"; }
+  else if (ent.length && P.tesouro && eu === P.tesouro && o.para !== eu && [P.reserva, P.escrow, P.cofre].some((c) => c && com(c)) && ent.every((i) => i.sim === "BRLS")) {
+    // A carteira do criador recebe metade das taxas do protocolo: é receita, e fica separada
+    return { ...o, cat: "entrou", titulo: "Recebeu taxas da rede (criador)", taxaCriador: true, trabalho: false };
+  }
   else if (ent.length) { cat = "entrou"; titulo = P.escrow && com(P.escrow) ? `Recebeu ${nomes(ent)} por um trabalho` : `Recebeu ${nomes(ent)}`; }
   else if (sai.length) { cat = "saiu"; titulo = P.escrow && com(P.escrow) ? `Pagou ${nomes(sai)} num trabalho ou compra` : `Enviou ${nomes(sai)}`; }
   else if (/approve/i.test(o.metodo)) { titulo = "Autorizou o uso de uma moeda"; }
@@ -164,7 +181,7 @@ export function simular(d) {
 
   for (let k = primeiro; ; k = proximoDia(k)) {
     const ultimo = k >= hoje;
-    const dia = { dia: k, entrou: 0, saiu: 0, troca: 0, taxaRede: 0, taxaPol: 0, nOps: 0, investir: 0, ajuste: 0, trabalhoEntrou: 0, trabalhoSaiu: 0, mov: zero(), preco: zero(), efeito: zero(), qtd: null, valor: 0, ops: [] };
+    const dia = { dia: k, entrou: 0, saiu: 0, troca: 0, taxaRede: 0, taxaPol: 0, nOps: 0, investir: 0, ajuste: 0, trabalhoEntrou: 0, trabalhoSaiu: 0, taxasCriador: 0, mov: zero(), preco: zero(), efeito: zero(), qtd: null, valor: 0, ops: [] };
     const p = (t) => preco(t, k);
     for (const t of ORDEM) dia.preco[t] = p(t);
     for (const o of porDia.get(k) || []) {
@@ -176,7 +193,7 @@ export function simular(d) {
         const v = i.qtd * p(i.tipo);
         if (i.dir > 0) vEnt += v; else vSai += v;
       }
-      if (o.cat === "entrou") { dia.entrou += vEnt; if (o.trabalho) dia.trabalhoEntrou += vEnt; for (const i of o.itens) dia.mov[i.tipo] += i.qtd; }
+      if (o.cat === "entrou") { dia.entrou += vEnt; if (o.trabalho) dia.trabalhoEntrou += vEnt; if (o.taxaCriador) dia.taxasCriador += vEnt; for (const i of o.itens) dia.mov[i.tipo] += i.qtd; }
       else if (o.cat === "saiu") { dia.saiu += vSai; if (o.trabalho) dia.trabalhoSaiu += vSai; for (const i of o.itens) dia.mov[i.tipo] -= i.qtd; }
       else if (o.cat === "troca" || o.cat === "embrulho") dia.troca += vSai - vEnt;
       else if (o.cat === "cofre") {
@@ -209,7 +226,8 @@ export function simular(d) {
         if (Number.isFinite(rc)) { dia.ajuste += (rc - cofre[t]) * p(t); cofre[t] = rc; }
       }
       if (Number.isFinite(d.agora.divida)) { dia.ajuste -= d.agora.divida - divida; dia.ajusteCofre = -(d.agora.divida - divida); divida = d.agora.divida; }
-      if (d.agora.uniswapZerada) for (const t of ORDEM) { dia.ajuste -= uniswap[t] * p(t); uniswap[t] = 0; }
+      // Posições da Uniswap lidas na rede: a diferença para o que o histórico estimou é resultado de investir
+      if (d.agora.uniswap) for (const t of ORDEM) { const r = d.agora.uniswap[t] || 0; dia.investir += (r - uniswap[t]) * p(t); uniswap[t] = r; }
     }
     const q = qtdTotal();
     dia.qtd = q;
@@ -238,7 +256,7 @@ export function resumir(dias, n = 0, ops = []) {
     inicio: base ? base.valor : 0, fim: fim.valor,
     entrou: soma("entrou"), saiu: soma("saiu"), troca: soma("troca"), taxaRede: soma("taxaRede"), taxaPol: soma("taxaPol"), nOps: soma("nOps"),
     investir: soma("investir"), ajuste: soma("ajuste"), sobra: soma("sobra"), ajusteCofre: soma("ajusteCofre"),
-    trabalhoEntrou: soma("trabalhoEntrou"), trabalhoSaiu: soma("trabalhoSaiu"),
+    trabalhoEntrou: soma("trabalhoEntrou"), trabalhoSaiu: soma("trabalhoSaiu"), taxasCriador: soma("taxasCriador"),
     porMoeda: {}, serie: [], cofre: fim.cofre, divida: fim.divida, uniswap: fim.uniswap,
   };
   r.efeito = 0;

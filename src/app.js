@@ -95,15 +95,16 @@ async function carregar(c, forcar = false) {
     Object.assign(dados.polDia, await F.lerPolPorDia(c, ultimo, dados.polDia, progresso));
     guardar(c, dados);
     progresso("Lendo os saldos de hoje…");
-    const [agoraSaldos, precosHist, precosAgora] = await Promise.all([
+    const [agoraSaldos, uni, precosHist, precosAgora] = await Promise.all([
       F.lerSaldosAgora(c, tokens, imp),
+      F.lerUniswap(c, tokens).catch(() => ({ porTipo: null, posicoes: [], completo: false })),
       F.lerPrecosHistoricos(ops.length ? ops[0].unix : Date.now() / 1000 - 86400 * 30, progresso),
       F.lerPrecosAgora(),
     ]);
     for (const t of Object.keys(precosHist.usd)) limparPicos(precosHist.usd[t]);
     const preco = criarPrecos({ dolar: precosHist.dolar, usd: precosHist.usd, agora: precosAgora, hoje });
-    const dias = simular({ operacoes: ops, preco, polNoFimDoDia: dados.polDia, agora: { ...agoraSaldos, unix: Date.now() / 1000 } });
-    S.dados = { ...dados, imp, agoraSaldos, precosOk: precosHist.completo && precosAgora.USD_BRL > 0, polFaltando: Object.keys(ultimo).filter((k) => !Number.isFinite(dados.polDia[k])).length };
+    const dias = simular({ operacoes: ops, preco, polNoFimDoDia: dados.polDia, agora: { ...agoraSaldos, uniswap: uni.porTipo, unix: Date.now() / 1000 } });
+    S.dados = { ...dados, imp, agoraSaldos, uni, precosOk: precosHist.completo && precosAgora.USD_BRL > 0, polFaltando: Object.keys(ultimo).filter((k) => !Number.isFinite(dados.polDia[k])).length };
     S.dias = dias;
     S.ops = ops;
     desenhar();
@@ -179,12 +180,12 @@ function desenhar() {
       <h2>Como chegamos nesse número</h2>
       <div class="ponte">
         <div class="ponte-total"><span>Patrimônio em ${esc(dataBr(r.de))}</span><b>${reais(r.inicio)}</b></div>
-        ${linhaPonte("Entrou", r.entrou, `Dinheiro que chegou de fora: recebido de pessoas, de trabalhos${r.trabalhoEntrou ? ` (${reais(r.trabalhoEntrou)})` : ""} e depósitos. Vale o preço do dia em que entrou.`)}
+        ${linhaPonte("Entrou", r.entrou, `Dinheiro que chegou de fora: recebido de pessoas, de trabalhos${r.trabalhoEntrou ? ` (${reais(r.trabalhoEntrou)})` : ""}${r.taxasCriador ? `, taxas da rede recebidas como criador (${reais(r.taxasCriador)})` : ""} e depósitos. Vale o preço do dia em que entrou.`)}
         ${linhaPonte("Saiu", -r.saiu, `Dinheiro enviado ou pago: transferências, trabalhos e compras${r.trabalhoSaiu ? ` (${reais(r.trabalhoSaiu)})` : ""}. O que está travado num trabalho em andamento conta como pago até voltar.`)}
         ${linhaPonte("Variação de preço", r.efeito, "As moedas que você tinha subiram ou caíram. O real (BRLS) não varia: só dólar, Bitcoin, Ether e POL mudam de preço.")}
         ${linhaPonte("Custo das trocas", -r.troca, "Taxa da Reserva BRLS (0,1%), taxa da Uniswap e diferença de preço em cada troca.")}
         ${linhaPonte("Taxas de rede", -r.taxaRede, `${qtd(r.taxaPol, "POL")} POL em ${r.nOps} operação(ões), em média ${reais(taxaMedia)} cada.${r.maisCara ? ` A mais cara: ${qtd(r.maisCara.taxaPol, "POL")} POL (${esc(r.maisCara.titulo)}).` : ""}`)}
-        ${Math.abs(r.investir) > 0.005 || temUni ? linhaPonte("Resultado na Uniswap", r.investir, "O que voltou da Uniswap a mais ou a menos do que você colocou (taxas recebidas e mudança de preço dentro da posição). Valor estimado.") : ""}
+        ${Math.abs(r.investir) > 0.005 || temUni ? linhaPonte("Resultado na Uniswap", r.investir, `O que a Uniswap devolveu ou guarda hoje a mais ou a menos do que você colocou (taxas recebidas e mudança de preço dentro da posição).${d.uni?.porTipo ? " Posições lidas direto da rede." : " Valor estimado: não deu para ler as posições agora."}`) : ""}
         ${Math.abs(r.ajuste) > 0.005 ? linhaPonte("Ajustes", r.ajuste, `Diferença entre o saldo de verdade na rede e o que o histórico explicou: POL que chegou por contratos, taxa de 0,5% do cofre${r.ajusteCofre ? ` (${reais(r.ajusteCofre, true)})` : ""} ou liquidação.`) : ""}
         ${Math.abs(r.sobra) > 0.01 ? linhaPonte("Não explicado", r.sobra, "Movimento que o histórico não mostrou. Se for grande, toque em Atualizar.", "fraco") : ""}
         <div class="ponte-total fim"><span>Patrimônio hoje</span><b>${reais(r.fim)}</b></div>
@@ -207,7 +208,9 @@ function desenhar() {
       </div>
       ${temCofre || temUni ? `<div class="cartao">
         ${temCofre ? `<p><b>🏦 No cofre cripto:</b> ${ORDEM.filter((t) => r.cofre[t] > 1e-9).map((t) => `${qtd(r.cofre[t], t)} ${t}`).join(" + ") || "sem garantia"}${r.divida > 1e-9 ? ` · dívida de ${reais(r.divida)} (já descontada do patrimônio)` : ""}</p>` : ""}
-        ${temUni ? `<p><b>🦄 Na Uniswap (estimado):</b> ${ORDEM.filter((t) => r.uniswap[t] > 1e-9).map((t) => `${qtd(r.uniswap[t], t)} ${t}`).join(" + ")}</p>` : ""}
+        ${temUni ? `<p><b>🦄 Na Uniswap${d.uni?.porTipo ? "" : " (estimado)"}:</b> ${ORDEM.filter((t) => r.uniswap[t] > 1e-9).map((t) => `${qtd(r.uniswap[t], t)} ${t === "BRL" ? "reais" : t}`).join(" + ")} ≈ <b>${reais(ORDEM.reduce((s2, t) => s2 + r.uniswap[t] * r.porMoeda[t].preco, 0))}</b></p>
+        ${(d.uni?.posicoes || []).map((p) => `<p class="mudo">Posição nº ${p.id} · ${esc(p.par)} · ${p.naFaixa ? "dentro da faixa (recebendo taxas)" : "fora da faixa (parada)"}</p>`).join("")}
+        <p class="mudo">Os cartões por moeda já somam o que está na Uniswap e no cofre.</p>` : ""}
       </div>` : ""}
     </section>
 
