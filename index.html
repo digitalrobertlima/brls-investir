@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#0A2118">
+<meta name="description" content="Meu balanço: quanto entrou, quanto saiu, quanto foi de taxa e se deu lucro ou prejuízo. Só leitura, direto da blockchain.">
+<title>Meu balanço · BRLS Investir</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header class="cab">
+  <span class="marca" id="marca"></span>
+  <div class="cab-txt"><b>Meu balanço</b><small>BRLS Investir · só leitura</small></div>
+  <span id="conta" class="chip" hidden></span>
+</header>
+<main id="corpo" aria-live="polite"></main>
+<script type="module" src="src/inicio.js"></script>
+</body>
+</html>

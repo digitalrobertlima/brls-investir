@@ -1,0 +1,128 @@
+/* BRLS Investir — mesma identidade "Cédula viva" da carteira BRLS (xBRL/wallet/estilo.css).
+   Amarelo-ipê só onde a pessoa age; verde de gravura nas linhas; números em serifa de cédula. */
+:root {
+  --mata: #0A2118; --mata-funda: #061710; --folha: #123629; --folha-clara: #1A4636;
+  --gravura: #3E7D66; --gravura-viva: #6FBFA0; --ipe: #F2B807; --ipe-claro: #FFD35C;
+  --papel: #F2EEE1; --mudo: #A9C2B5; --urucum: #E4572E; --pequi: #F59E0B;
+  --sobe: #6FD49B; --desce: #F2876A;
+  --serifa: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif;
+  --texto: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --t-1: 13px; --t0: 16.5px; --t1: 20px; --t2: 25px; --t3: 31px; --t4: 39px;
+  --raio: 14px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; }
+body {
+  font-family: var(--texto); color: var(--papel); font-size: var(--t0); line-height: 1.5; min-height: 100dvh;
+  background-color: var(--mata);
+  background-image:
+    repeating-linear-gradient(118deg, rgba(111, 191, 160, .035) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(62deg, rgba(111, 191, 160, .03) 0 1px, transparent 1px 9px);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+button, input { font: inherit; color: inherit; }
+a { color: var(--ipe-claro); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--ipe); outline-offset: 2px; }
+h1, h2, h3 { font-family: var(--serifa); font-weight: 700; line-height: 1.2; }
+h2 { font-size: var(--t1); margin: 0 0 10px; }
+h3 { font-size: var(--t0); margin: 0; }
+.mudo { color: var(--mudo); }
+.sobe { color: var(--sobe); }
+.desce { color: var(--desce); }
+
+.cab {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: rgba(10, 33, 24, .92); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--gravura);
+}
+.cab-txt { display: grid; line-height: 1.15; }
+.cab-txt b { font-family: var(--serifa); font-size: var(--t1); }
+.cab-txt small { color: var(--mudo); font-size: var(--t-1); }
+.chip { margin-left: auto; white-space: nowrap; font-size: var(--t-1); padding: 5px 11px; border-radius: 99px; border: 1px solid var(--gravura); color: var(--gravura-viva); font-family: ui-monospace, Menlo, monospace; }
+.roseta { display: block; }
+.roseta .aro { fill: none; stroke: var(--gravura); stroke-width: 1.2; }
+.roseta .aro.fino { stroke-width: .6; }
+.roseta polyline { stroke: var(--gravura-viva); vector-effect: non-scaling-stroke; }
+.roseta .r0 { stroke: var(--ipe); }
+.roseta .r2 { stroke: var(--gravura); }
+.roseta .miolo { fill: var(--mata); stroke: var(--ipe); stroke-width: 1.4; }
+.roseta .cifra { font-family: var(--serifa); font-weight: 700; font-size: 30px; fill: var(--ipe); }
+
+main { max-width: 560px; margin: 0 auto; padding: 16px 16px 48px; }
+.cartao { background: var(--folha); border: 1px solid rgba(62, 125, 102, .7); border-radius: var(--raio); padding: 16px; margin: 12px 0; }
+.cartao.aviso { border-color: var(--pequi); }
+.cartao > p:first-child { margin-top: 0; }
+.pe { font-size: var(--t-1); text-align: center; margin: 20px 4px; }
+
+.btn { min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--ipe); color: var(--mata-funda); font-weight: 700; cursor: pointer; }
+.btn.sec { background: transparent; color: var(--papel); border: 1px solid var(--gravura); }
+.acoes { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.linha-form { display: flex; gap: 8px; }
+.linha-form input { flex: 1; min-width: 0; min-height: 48px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--gravura); background: var(--mata-funda); font-family: ui-monospace, Menlo, monospace; font-size: 15px; }
+.lista-contas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.conta { min-height: 40px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--gravura); background: none; cursor: pointer; font-family: ui-monospace, Menlo, monospace; }
+
+.carregando { text-align: center; padding: 28px 16px; }
+.giro { width: 46px; height: 46px; margin: 0 auto 12px; border-radius: 50%; border: 3px solid rgba(242, 184, 7, .25); border-top-color: var(--ipe); animation: girar 1s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .giro { animation-duration: 3s; } }
+
+/* períodos */
+.periodos { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; scrollbar-width: none; }
+.periodos button { flex: none; min-height: 38px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--gravura); background: none; cursor: pointer; color: var(--mudo); }
+.periodos button[aria-pressed="true"] { background: var(--papel); color: var(--mata-funda); border-color: var(--papel); font-weight: 700; }
+
+/* cédula do patrimônio: moldura dupla fina */
+.cedula {
+  border-radius: 6px; padding: 18px; margin: 10px 0 14px;
+  background: linear-gradient(135deg, var(--folha-clara), var(--folha) 60%);
+  border: 1px solid var(--gravura);
+  box-shadow: inset 0 0 0 5px var(--folha), inset 0 0 0 6px rgba(242, 184, 7, .55), 0 14px 34px rgba(0, 0, 0, .38);
+}
+.cedula p { margin: 0; }
+.cedula-topo { display: flex; justify-content: space-between; font-family: var(--serifa); font-size: 15px; }
+.cedula-topo span:last-child { font-family: ui-monospace, Menlo, monospace; font-size: var(--t-1); color: var(--mudo); }
+.saldo { font-family: var(--serifa); font-weight: 700; font-size: var(--t4); line-height: 1.05; margin: 14px 0 8px !important; }
+.resultado { font-size: var(--t0); }
+.resultado b { font-family: var(--serifa); font-size: var(--t1); }
+.explica { font-size: var(--t-1); margin-top: 8px !important; }
+
+/* gráfico */
+.grafico svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+.grafico .eixo { fill: var(--mudo); font-size: 10px; }
+.g-dica { font-size: var(--t-1); color: var(--mudo); min-height: 2.6em; margin: 6px 0 0; }
+.legenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: var(--t-1); color: var(--mudo); margin: 4px 0 0; }
+.legenda span::before { content: ""; display: inline-block; width: 18px; height: 0; margin-right: 6px; vertical-align: middle; }
+.l-valor::before { border-top: 3px solid var(--ipe); }
+.l-colocado::before { border-top: 2px dashed var(--mudo); }
+
+/* ponte: do patrimônio inicial ao de hoje */
+.ponte { display: grid; }
+.ponte-total { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; font-family: var(--serifa); }
+.ponte-total.fim { border-top: 1px solid var(--gravura); margin-top: 4px; }
+.ponte-total b, .ponte-linha b { font-family: var(--serifa); white-space: nowrap; }
+.ponte-linha { border-top: 1px dashed rgba(62, 125, 102, .6); }
+.ponte-linha summary { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; cursor: pointer; list-style: none; }
+.ponte-linha summary::-webkit-details-marker { display: none; }
+.ponte-linha summary span::after { content: " ⓘ"; color: var(--gravura-viva); font-size: var(--t-1); }
+.ponte-linha p { margin: 0 0 10px; font-size: 15px; }
+.ponte-linha.fraco summary { color: var(--mudo); }
+
+/* moedas */
+.titulo-solto { margin: 22px 0 8px; }
+.moedas { display: grid; gap: 10px; }
+@media (min-width: 520px) { .moedas { grid-template-columns: 1fr 1fr; } }
+.moeda {
+  border-radius: var(--raio); padding: 14px; border: 1px solid color-mix(in srgb, var(--cor) 60%, transparent);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--cor) 26%, var(--folha)), var(--folha) 70%);
+}
+.moeda header { display: flex; gap: 10px; align-items: center; }
+.moeda .selo { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--cor); color: #fff; font-family: var(--serifa); font-weight: 700; font-size: 13px; }
+.moeda .valor { font-family: var(--serifa); font-weight: 700; font-size: var(--t2); margin: 10px 0 2px; }
+.moeda p { margin: 2px 0; font-size: 15px; }
+
+/* operações */
+.ops { list-style: none; margin: 0; padding: 0; }
+.ops li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px dashed rgba(62, 125, 102, .6); }
+.ops li:first-child { border-top: 0; }
+.ops a { font-size: var(--t-1); white-space: nowrap; }

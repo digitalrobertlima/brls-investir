@@ -1,0 +1,11 @@
+{
+  "name": "brls-investir",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/balanco.test.mjs && node tests/tela.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}
