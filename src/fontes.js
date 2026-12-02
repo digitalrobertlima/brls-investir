@@ -67,7 +67,7 @@ export async function lerImplantacao() {
 
 export function protocoloDe(imp) {
   const b = (x) => (x ? x.toLowerCase() : "");
-  return { cofre: b(imp?.CofreCripto), escrow: b(imp?.EscrowTrabalho), reserva: b(imp?.ReservaBRL), nfpm: NFPM, wpol: WPOL, roteadores: ROTEADORES };
+  return { cofre: b(imp?.CofreCripto), escrow: b(imp?.EscrowTrabalho), reserva: b(imp?.ReservaBRL), tesouro: b(imp?.treasury), nfpm: NFPM, wpol: WPOL, roteadores: ROTEADORES };
 }
 
 /**
@@ -252,4 +252,52 @@ export async function lerPrecosAgora() {
     agora.BTC = Number(c[`polygon:${WBTC}`]?.price) || 0;
   }
   return agora;
+}
+
+const FABRICA = "0x1f98431c8ad98523631ae4a59f267346ea31f984"; // UniswapV3Factory
+const palavraN = (hex, i) => BigInt("0x" + (hex.slice(2 + i * 64, 2 + (i + 1) * 64) || "0"));
+const comSinal = (x) => (x >= 2n ** 255n ? x - 2n ** 256n : x);
+
+/**
+ * Posições abertas na Uniswap V3, lidas direto da rede: quanto de cada moeda está lá dentro agora
+ * (mais as taxas já separadas para sacar). Devolve { porTipo: {tipo → qtd}, posicoes, completo }.
+ */
+export async function lerUniswap(carteira, tokens) {
+  const vazio = { BRL: 0, USD: 0, BTC: 0, ETH: 0, POL: 0 };
+  const [n] = await rpcLote([["eth_call", [{ to: NFPM, data: "0x70a08231" + pad(carteira) }, "latest"]]]);
+  if (n === null) return { porTipo: null, posicoes: [], completo: false };
+  const total = Math.min(30, Number(BigInt(n === "0x" ? "0x0" : n)));
+  if (!total) return { porTipo: vazio, posicoes: [], completo: true };
+  const ids = await rpcLote(Array.from({ length: total }, (_, i) => ["eth_call", [{ to: NFPM, data: "0x2f745c59" + pad(carteira) + i.toString(16).padStart(64, "0") }, "latest"]]));
+  if (ids.some((x) => x === null)) return { porTipo: null, posicoes: [], completo: false };
+  const pos = await rpcLote(ids.map((id) => ["eth_call", [{ to: NFPM, data: "0x99fbab88" + id.slice(2).padStart(64, "0") }, "latest"]]));
+  if (pos.some((x) => x === null)) return { porTipo: null, posicoes: [], completo: false };
+  const lidas = pos.map((h, i) => ({
+    id: Number(BigInt(ids[i])),
+    token0: "0x" + h.slice(2 + 2 * 64 + 24, 2 + 3 * 64), token1: "0x" + h.slice(2 + 3 * 64 + 24, 2 + 4 * 64),
+    taxa: Number(palavraN(h, 4)), baixo: Number(comSinal(palavraN(h, 5))), alto: Number(comSinal(palavraN(h, 6))),
+    liquidez: palavraN(h, 7), devido0: palavraN(h, 10), devido1: palavraN(h, 11),
+  })).filter((p) => p.liquidez > 0n || p.devido0 > 0n || p.devido1 > 0n);
+  const pools = await rpcLote(lidas.map((p) => ["eth_call", [{ to: FABRICA, data: "0x1698ee82" + pad(p.token0) + pad(p.token1) + p.taxa.toString(16).padStart(64, "0") }, "latest"]]));
+  const slots = await rpcLote(pools.map((pl) => ["eth_call", [{ to: "0x" + (pl || "0x").slice(-40), data: "0x3850c7bd" }, "latest"]]));
+  const porTipo = { ...vazio };
+  const posicoes = [];
+  let completo = true;
+  lidas.forEach((p, i) => {
+    if (!slots[i] || slots[i].length < 66) { completo = false; return; }
+    const sP = Number(palavraN(slots[i], 0)) / 2 ** 96;
+    const sA = Math.sqrt(1.0001 ** p.baixo), sB = Math.sqrt(1.0001 ** p.alto);
+    const L = Number(p.liquidez);
+    let a0 = 0, a1 = 0;
+    if (sP <= sA) a0 = (L * (sB - sA)) / (sA * sB);
+    else if (sP < sB) { a0 = (L * (sB - sP)) / (sP * sB); a1 = L * (sP - sA); }
+    else a1 = L * (sB - sA);
+    const t0 = tokens[p.token0.toLowerCase()], t1 = tokens[p.token1.toLowerCase()];
+    const q0 = t0 ? (a0 + Number(p.devido0)) / 10 ** t0.decimais : 0;
+    const q1 = t1 ? (a1 + Number(p.devido1)) / 10 ** t1.decimais : 0;
+    if (t0) porTipo[t0.tipo] += q0;
+    if (t1) porTipo[t1.tipo] += q1;
+    posicoes.push({ id: p.id, par: `${t0?.simbolo || "?"}/${t1?.simbolo || "?"}`, q0, q1, s0: t0?.simbolo, s1: t1?.simbolo, naFaixa: sP > sA && sP < sB, conferida: !!(t0 && t1) });
+  });
+  return { porTipo: completo ? porTipo : null, posicoes, completo };
 }

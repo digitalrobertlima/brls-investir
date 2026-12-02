@@ -50,7 +50,19 @@ for (const [end, base] of [["0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270", 0.2], 
 const ptax = { value: Array.from({ length: 30 }, (_, i) => ({ cotacaoVenda: 5.4, dataHoraCotacao: new Date(agora - i * 86_400_000).toISOString().slice(0, 10) + " 13:00:00.000" })) };
 const implantacao = { CofreCripto: "0x022F691E6FA86dd5BCa5CD885F8B508005A2D457", EscrowTrabalho: "0xe1045bf93c1F88c5C41C105c795c41075f68bd17", ReservaBRL: RESERVA, xBRL: BRLS, criptos: [WETH, "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270"] };
 
+const NFPM = "0xc36442b4a4522e871399cd717abdd847ab11fe88", USDC = "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359", POOL = "00000000000000000000000000000000000000cc";
+const w = (x) => (typeof x === "bigint" ? (x < 0n ? x + 2n ** 256n : x) : BigInt(x)).toString(16).padStart(64, "0");
+const posicao = "0x" + [0, 0, BRLS, USDC, 500, -300000n, -290000n, 10n ** 15n, 0, 0, 0, 0].map((v) => (typeof v === "string" ? v.slice(2).padStart(64, "0") : w(v))).join("");
+const sqrtX96 = BigInt(Math.round(Math.sqrt(0.185 * 1e6 / 1e18) * 2 ** 48)) * 2n ** 48n;
 function rpc(c) {
+  if (c.method === "eth_call" && c.params[0].to.toLowerCase() === NFPM) {
+    const sel = c.params[0].data.slice(0, 10);
+    if (sel === "0x70a08231") return "0x" + w(1);
+    if (sel === "0x2f745c59") return "0x" + w(7);
+    if (sel === "0x99fbab88") return posicao;
+  }
+  if (c.method === "eth_call" && c.params[0].data === "0x3850c7bd") return "0x" + w(sqrtX96) + "0".repeat(64 * 6);
+  if (c.method === "eth_call" && c.params[0].data.startsWith("0x1698ee82")) return "0x" + POOL.padStart(64, "0");
   if (c.method === "eth_getBalance") return hex(1.99);
   if (c.method === "eth_call") {
     const { to, data } = c.params[0];
@@ -100,15 +112,18 @@ await pagina.fill("#campo-conta", EU);
 await pagina.click("#form-conta button");
 await pagina.waitForSelector(".cedula .saldo", { timeout: 30_000 });
 const saldo = await pagina.textContent(".cedula .saldo");
-const esperado = 99.9 + 1.99 * 0.2 * (1 + 29 * 0.004) * 5.4 + 0.01 * 3000 * (1 + 29 * 0.004) * 5.4;
+const sP = Number(sqrtX96) / 2 ** 96, sA = Math.sqrt(1.0001 ** -300000), sB = Math.sqrt(1.0001 ** -290000), L = 1e15;
+const naUni = (L * (sB - sP)) / (sP * sB) / 1e18 + (L * (sP - sA)) / 1e6 * 5.4;
+const esperado = naUni + 99.9 + 1.99 * 0.2 * (1 + 29 * 0.004) * 5.4 + 0.01 * 3000 * (1 + 29 * 0.004) * 5.4;
 const lido = Number(saldo.replace(/[^\d,]/g, "").replace(",", "."));
 ok("patrimônio de hoje = BRLS + POL + WETH a preço de agora", Math.abs(lido - esperado) < 0.02, `${saldo} vs ${esperado.toFixed(2)}`);
 ok("mostra lucro ou prejuízo", /Lucro|Prejuízo/.test(await pagina.textContent(".resultado")));
 const ponte = await pagina.textContent(".ponte");
 ok("ponte tem entrou, saiu, preço, trocas e taxas", ["Entrou", "Saiu", "Variação de preço", "Custo das trocas", "Taxas de rede"].every((t) => ponte.includes(t)));
 ok("ponte não tem 'Não explicado' (a conta fecha)", !ponte.includes("Não explicado"));
-ok("cartões por moeda: Real, Ether e POL", (await pagina.$$eval(".moeda h3", (l) => l.map((x) => x.textContent))).join() === "Real,Ether,POL");
+ok("cartões por moeda: Real, Dólar (da Uniswap), Ether e POL", (await pagina.$$eval(".moeda h3", (l) => l.map((x) => x.textContent))).join() === "Real,Dólar,Ether,POL");
 ok("gráfico desenhado", await pagina.isVisible("#grafico svg"));
+ok("posição da Uniswap lida da rede, dentro da faixa", /Posição nº 7 · BRLS\/USDC · dentro da faixa/.test(await pagina.textContent("body")) && !(await pagina.textContent("body")).includes("(estimado)"));
 ok("operações listadas com título simples", (await pagina.textContent(".ops")).includes("Trocou BRZ por BRLS na Reserva"));
 await pagina.screenshot({ path: join(raiz, "tests", "tela-tudo.png"), fullPage: true });
 await pagina.click('[data-periodo="7"]');
