@@ -117,6 +117,23 @@ export async function lerHistorico(carteira, guardado, aviso) {
 }
 
 /** Vários pedidos JSON-RPC num só envio; tenta lotes menores e outros servidores quando um falha. */
+// Servidor que recusou descansa e fica guardado no aparelho (abrir de novo não bate em quem já recusou):
+// 401/403 (bloqueia a saída do Tor ou exige chave) 6 h; 413 num lote = não aceita lote grande, só lotes descansam 1 h.
+const CHAVE_DESCANSO = "brls-investir.rpc.descanso";
+const descanso = (() => { try { return JSON.parse(localStorage.getItem(CHAVE_DESCANSO) || "{}"); } catch { return {}; } })();
+function rpcsDisponiveis(lote) {
+  const agora = Date.now();
+  const ok = RPCS.filter((u) => !(descanso[u] > agora) && !(lote && descanso[u + "|lote"] > agora));
+  return ok.length ? ok : RPCS;
+}
+function descansarRpc(url, e, lote) {
+  const m = String(e?.message || e);
+  if (/respondeu (401|403)\b/.test(m)) descanso[url] = Date.now() + 6 * 3600_000;
+  else if (lote && /respondeu 413\b/.test(m)) descanso[url + "|lote"] = Date.now() + 3600_000;
+  else return;
+  try { localStorage.setItem(CHAVE_DESCANSO, JSON.stringify(descanso)); } catch { /* ok */ }
+}
+
 export async function rpcLote(chamadas, aviso) {
   const saida = new Array(chamadas.length).fill(null);
   for (const tam of [20, 5, 1]) {
@@ -125,12 +142,12 @@ export async function rpcLote(chamadas, aviso) {
     for (let m = 0; m < faltam.length; m += tam) {
       const idx = faltam.slice(m, m + tam);
       const corpo = idx.map((ci, k) => ({ jsonrpc: "2.0", id: k, method: chamadas[ci][0], params: chamadas[ci][1] }));
-      for (const url of RPCS) {
+      for (const url of rpcsDisponiveis(tam > 1)) {
         try {
           const j = await json(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(tam === 1 ? corpo[0] : corpo) }, 1);
           for (const x of Array.isArray(j) ? j : [j]) if (x && x.result !== undefined && x.result !== null && idx[x.id] !== undefined) saida[idx[x.id]] = x.result;
           if (idx.every((ci) => saida[ci] !== null)) break;
-        } catch { /* próximo servidor */ }
+        } catch (e) { descansarRpc(url, e, tam > 1); }
       }
       aviso?.(Math.min(m + tam, faltam.length), faltam.length);
     }
