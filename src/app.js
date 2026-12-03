@@ -147,6 +147,13 @@ function abrir(c) {
   carregar(c);
 }
 
+function detalheAjuste(r) {
+  const itens = Object.entries(r.ajusteDet || {}).filter(([, v]) => Math.abs(v) > 0.005).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  const dias = (r.ajusteDias || []).map((x) => `${esc(dataBr(x.dia))}: ${reais(x.valor, true)}`);
+  if (!itens.length && !dias.length) return "";
+  return `<br><br><b>De onde veio:</b> ${itens.map(([k, v]) => `${esc(k)} ${reais(v, true)}`).join(" · ") || "—"}${dias.length ? `<br><b>Dias com mais diferença:</b> ${dias.join(" · ")}` : ""}`;
+}
+
 function linhaPonte(rotulo, valor, explica, cls = "") {
   return `<details class="ponte-linha ${cls}"><summary><span>${rotulo}</span><b class="${tom(valor)}">${reais(valor, true)}</b></summary><p class="mudo">${explica}</p></details>`;
 }
@@ -157,6 +164,7 @@ function desenhar() {
   const d = S.dados;
   const avisos = [];
   if (!d.completo) avisos.push("O explorador não entregou o histórico inteiro. Os números podem estar incompletos; toque em Atualizar mais tarde.");
+  if (Math.abs(r.ajuste) > Math.max(1, Math.abs(r.entrou - r.saiu) * 0.2)) avisos.push(`Os Ajustes (${reais(r.ajuste, true)}) estão grandes: o histórico não viu de onde veio parte do dinheiro. O lucro mostrado pode estar errado até isso ser explicado. Toque em Ajustes para ver de onde veio.`);
   if (!d.precosOk) avisos.push("Parte dos preços não chegou. Alguns valores usam o preço mais próximo que deu para ler.");
   if (d.polFaltando) avisos.push(`Não deu para conferir o POL de ${d.polFaltando} dia(s); o gráfico desses dias é estimado.`);
   if (Math.abs(r.sobra) > Math.max(1, Math.abs(r.fim) * 0.01)) avisos.push(`Uma parte (${reais(r.sobra, true)}) não foi explicada pelo histórico: normalmente é um movimento que o explorador não mostrou.`);
@@ -192,7 +200,7 @@ function desenhar() {
         ${linhaPonte("Custo das trocas", -r.troca, "Taxa da Reserva BRLS (0,1%), taxa da Uniswap e diferença de preço em cada troca.")}
         ${linhaPonte("Taxas de rede", -r.taxaRede, `${qtd(r.taxaPol, "POL")} POL em ${r.nOps} operação(ões), em média ${reais(taxaMedia)} cada.${r.maisCara ? ` A mais cara: ${qtd(r.maisCara.taxaPol, "POL")} POL (${esc(r.maisCara.titulo)}).` : ""}`)}
         ${Math.abs(r.investir) > 0.005 || temUni ? linhaPonte("Resultado na Uniswap", r.investir, `O que a Uniswap devolveu ou guarda hoje a mais ou a menos do que você colocou (taxas recebidas e mudança de preço dentro da posição).${d.uni?.porTipo ? " Posições lidas direto da rede." : " Valor estimado: não deu para ler as posições agora."}`) : ""}
-        ${Math.abs(r.ajuste) > 0.005 ? linhaPonte("Ajustes", r.ajuste, `Diferença entre o saldo de verdade na rede e o que o histórico explicou: POL que chegou por contratos, taxa de 0,5% do cofre${r.ajusteCofre ? ` (${reais(r.ajusteCofre, true)})` : ""} ou liquidação.`) : ""}
+        ${Math.abs(r.ajuste) > 0.005 ? linhaPonte("Ajustes", r.ajuste, `Diferença entre o saldo de verdade na rede e o que o histórico explicou: POL que chegou por contratos, taxa de 0,5% do cofre${r.ajusteCofre ? ` (${reais(r.ajusteCofre, true)})` : ""} ou liquidação.${detalheAjuste(r)}`) : ""}
         ${Math.abs(r.sobra) > 0.01 ? linhaPonte("Não explicado", r.sobra, "Movimento que o histórico não mostrou. Se for grande, toque em Atualizar.", "fraco") : ""}
         <div class="ponte-total fim"><span>Patrimônio hoje</span><b>${reais(r.fim)}</b></div>
       </div>
