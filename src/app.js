@@ -70,7 +70,13 @@ function guardar(c, d) {
 }
 
 // ---------------------------------------------------------------- carregar
-function progresso(txt) { const el = $("#progresso"); if (el) el.textContent = txt; }
+function progresso(txt) {
+  const el = $("#progresso");
+  if (!el) return;
+  // Se algum servidor pediu para esperar (429/503), diz qual e por quanto tempo, em vez de parecer travado.
+  const rec = Object.entries(globalThis.__redeEducada?.recuando?.() || {});
+  el.textContent = rec.length && txt ? `${txt} (aguardando ${rec[0][0]} por ${rec[0][1]} s)` : txt;
+}
 
 async function carregar(c, forcar = false) {
   if (S.lendo) return;
