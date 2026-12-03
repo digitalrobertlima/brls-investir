@@ -181,7 +181,7 @@ export function simular(d) {
 
   for (let k = primeiro; ; k = proximoDia(k)) {
     const ultimo = k >= hoje;
-    const dia = { dia: k, entrou: 0, saiu: 0, troca: 0, taxaRede: 0, taxaPol: 0, nOps: 0, investir: 0, ajuste: 0, trabalhoEntrou: 0, trabalhoSaiu: 0, taxasCriador: 0, mov: zero(), preco: zero(), efeito: zero(), qtd: null, valor: 0, ops: [] };
+    const dia = { dia: k, entrou: 0, saiu: 0, troca: 0, taxaRede: 0, taxaPol: 0, nOps: 0, investir: 0, ajuste: 0, ajusteDet: {}, trabalhoEntrou: 0, trabalhoSaiu: 0, taxasCriador: 0, mov: zero(), preco: zero(), efeito: zero(), qtd: null, valor: 0, ops: [] };
     const p = (t) => preco(t, k);
     for (const t of ORDEM) dia.preco[t] = p(t);
     for (const o of porDia.get(k) || []) {
@@ -216,16 +216,16 @@ export function simular(d) {
     }
     // POL de verdade no fim do dia (lido da rede): o que o histórico não explicou vira ajuste
     const real = ultimo ? d.agora?.pol : d.polNoFimDoDia?.[k];
-    if (Number.isFinite(real)) { dia.ajuste += (real - pol) * p("POL"); pol = real; }
+    if (Number.isFinite(real)) { const v = (real - pol) * p("POL"); dia.ajuste += v; dia.ajusteDet["POL na carteira"] = (dia.ajusteDet["POL na carteira"] || 0) + v; pol = real; }
     if (ultimo && d.agora) {
       // Hoje: vale o saldo de verdade de cada moeda, da garantia no cofre e da dívida
       for (const t of ORDEM) {
         const r = d.agora.saldos?.[t];
-        if (Number.isFinite(r)) { dia.ajuste += (r - carteira[t]) * p(t); carteira[t] = r; }
+        if (Number.isFinite(r)) { const v = (r - carteira[t]) * p(t); dia.ajuste += v; dia.ajusteDet[`${t} na carteira`] = (dia.ajusteDet[`${t} na carteira`] || 0) + v; carteira[t] = r; }
         const rc = d.agora.cofre?.[t];
-        if (Number.isFinite(rc)) { dia.ajuste += (rc - cofre[t]) * p(t); cofre[t] = rc; }
+        if (Number.isFinite(rc)) { const v = (rc - cofre[t]) * p(t); dia.ajuste += v; dia.ajusteDet[`${t} no cofre`] = (dia.ajusteDet[`${t} no cofre`] || 0) + v; cofre[t] = rc; }
       }
-      if (Number.isFinite(d.agora.divida)) { dia.ajuste -= d.agora.divida - divida; dia.ajusteCofre = -(d.agora.divida - divida); divida = d.agora.divida; }
+      if (Number.isFinite(d.agora.divida)) { dia.ajuste -= d.agora.divida - divida; dia.ajusteDet["Dívida do cofre"] = -(d.agora.divida - divida); dia.ajusteCofre = -(d.agora.divida - divida); divida = d.agora.divida; }
       // Posições da Uniswap lidas na rede: a diferença para o que o histórico estimou é resultado de investir
       if (d.agora.uniswap) for (const t of ORDEM) { const r = d.agora.uniswap[t] || 0; dia.investir += (r - uniswap[t]) * p(t); uniswap[t] = r; }
     }
@@ -259,6 +259,14 @@ export function resumir(dias, n = 0, ops = []) {
     trabalhoEntrou: soma("trabalhoEntrou"), trabalhoSaiu: soma("trabalhoSaiu"), taxasCriador: soma("taxasCriador"),
     porMoeda: {}, serie: [], cofre: fim.cofre, divida: fim.divida, uniswap: fim.uniswap,
   };
+  // De onde veio cada real de "Ajustes": por tipo e pelos dias maiores (para achar o que o histórico não viu)
+  r.ajusteDet = {};
+  const diasAj = [];
+  for (const x of dias.slice(ini)) {
+    for (const [k, v] of Object.entries(x.ajusteDet || {})) r.ajusteDet[k] = (r.ajusteDet[k] || 0) + v;
+    if (Math.abs(x.ajuste) > 0.005) diasAj.push({ dia: x.dia, valor: x.ajuste });
+  }
+  r.ajusteDias = diasAj.sort((a, b) => Math.abs(b.valor) - Math.abs(a.valor)).slice(0, 4);
   r.efeito = 0;
   for (const t of ORDEM) {
     const efeito = dias.slice(ini).reduce((s, x) => s + x.efeito[t], 0);
