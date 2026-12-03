@@ -268,8 +268,30 @@ export async function lerPrecosAgora() {
     agora.ETH = Number(c[`polygon:${WETH}`]?.price) || 0;
     agora.BTC = Number(c[`polygon:${WBTC}`]?.price) || 0;
   }
+  // Reserva: o que faltou vem da Chainlink, direto da rede (funciona mesmo quando os sites de preço recusam o Tor)
+  const faltam = Object.entries(CHAINLINK).filter(([k]) => !(agora[k] > 0));
+  if (faltam.length) {
+    const r = await rpcLote(faltam.map(([, end]) => ["eth_call", [{ to: end, data: "0xfeaf968c" }, "latest"]])).catch(() => []);
+    faltam.forEach(([k], i) => {
+      const hex = r[i];
+      if (!hex || hex.length < 2 + 64 * 2) return;
+      const v = Number(BigInt("0x" + hex.slice(66, 130))) / 1e8; // answer, 8 casas
+      if (!(v > 0)) return;
+      if (k === "USD_BRL") { if (v > 0.05 && v < 1) agora.USD_BRL = 1 / v; } // a Chainlink dá US$ por R$
+      else agora[k] = v;
+    });
+    agora.daChainlink = faltam.map(([k]) => k).filter((k) => agora[k] > 0);
+  }
   return agora;
 }
+
+// Chainlink na Polygon (US$, 8 casas). BRL/USD dá quantos dólares vale 1 real.
+const CHAINLINK = {
+  USD_BRL: "0xb90da3ff54c3ed09115abf6fba0ff4645586af2c",
+  POL: "0xab594600376ec9fd91f8e885dadf0ce036862de0",
+  ETH: "0xf9680d99d6c9589e2a93a78a04a279e509205945",
+  BTC: "0xc907e116054ad103354f2d350fd2514433d57f6f",
+};
 
 const FABRICA = "0x1f98431c8ad98523631ae4a59f267346ea31f984"; // UniswapV3Factory
 const palavraN = (hex, i) => BigInt("0x" + (hex.slice(2 + i * 64, 2 + (i + 1) * 64) || "0"));

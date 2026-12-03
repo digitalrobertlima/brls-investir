@@ -107,6 +107,8 @@ async function carregar(c, forcar = false) {
       F.lerPrecosHistoricos(ops.length ? ops[0].unix : Date.now() / 1000 - 86400 * 30, progresso),
       F.lerPrecosAgora(),
     ]);
+    // Sem o dólar e o POL de hoje a conta sairia errada (tudo valeria zero): melhor avisar do que mostrar um lucro falso.
+    if (!(precosAgora.USD_BRL > 0) || !(precosAgora.POL > 0)) throw new Error("Os preços de hoje (dólar e POL) não chegaram. Sem eles a conta sairia errada.");
     for (const t of Object.keys(precosHist.usd)) limparPicos(precosHist.usd[t]);
     const preco = criarPrecos({ dolar: precosHist.dolar, usd: precosHist.usd, agora: precosAgora, hoje });
     const dias = simular({ operacoes: ops, preco, polNoFimDoDia: dados.polDia, agora: { ...agoraSaldos, uniswap: uni.porTipo, unix: Date.now() / 1000 } });
