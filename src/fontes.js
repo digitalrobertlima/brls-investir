@@ -198,6 +198,16 @@ export async function lerPolPorDia(carteira, ultimoBlocoDoDia, jaLidos = {}, avi
   return out;
 }
 
+/** Saldo de POL no fim de blocos escolhidos (antes e depois das operações de um dia que não fechou). */
+export async function lerPolNosBlocos(carteira, blocos, jaLidos = {}, aviso) {
+  const faltam = blocos.filter((b) => !Number.isFinite(jaLidos[b])).slice(-200);
+  if (!faltam.length) return {};
+  const r = await rpcLote(faltam.map((b) => ["eth_getBalance", [carteira, `0x${b.toString(16)}`]]), (a, n) => aviso?.(`Procurando de onde veio o POL: ${a} de ${n}…`));
+  const out = {};
+  faltam.forEach((b, i) => { if (r[i]) out[b] = palavra(r[i]); });
+  return out;
+}
+
 const pad = (end) => end.toLowerCase().replace(/^0x/, "").padStart(64, "0");
 
 /** Saldos de hoje, direto da rede: cada moeda, o POL, a garantia e a dívida no cofre. */

@@ -93,16 +93,87 @@ export function montarOperacoes(d) {
   // criador da rede recebe de volta a metade da taxa): "Trocou BRLS por BRZ", não "BRLS por BRZ e BRLS".
   for (const o of mapa.values()) {
     o.contrapartes = [...new Set(o.itens.map((i) => i.outro))];
-    const porSim = new Map();
-    for (const i of o.itens) {
-      const k = i.nativo ? "POL*" : i.sim;
-      const a = porSim.get(k);
-      if (!a) porSim.set(k, { ...i, liquido: i.dir * i.qtd });
-      else { a.liquido += i.dir * i.qtd; if (i.interna) a.interna = true; }
-    }
-    o.itens = [...porSim.values()].filter((i) => Math.abs(i.liquido) > 1e-12).map(({ liquido, ...i }) => ({ ...i, qtd: Math.abs(liquido), dir: liquido > 0 ? 1 : -1 }));
+    juntar(o);
   }
   return [...mapa.values()].sort((a, b) => a.unix - b.unix || a.bloco - b.bloco).map((o) => classificar(o, P, eu));
+}
+
+/** A mesma moeda entrando e saindo numa operação vira um número só. */
+function juntar(o) {
+  const porSim = new Map();
+  for (const i of o.itens) {
+    const k = i.nativo ? "POL*" : i.sim;
+    const a = porSim.get(k);
+    if (!a) porSim.set(k, { ...i, liquido: i.dir * i.qtd });
+    else { a.liquido += i.dir * i.qtd; if (i.interna) a.interna = true; }
+  }
+  o.itens = [...porSim.values()].filter((i) => Math.abs(i.liquido) > 1e-12).map(({ liquido, ...i }) => ({ ...i, qtd: Math.abs(liquido), dir: liquido > 0 ? 1 : -1 }));
+  return o;
+}
+
+const polDaOp = (o) => (o.minha ? -o.taxaPol : 0) + o.itens.filter((i) => i.nativo).reduce((s, i) => s + i.dir * i.qtd, 0);
+
+/**
+ * Quanto o POL de verdade no fim de cada dia (lido da rede) difere do que o histórico explica, em POL.
+ * Só dias antes de hoje (o de hoje é conferido com o saldo de agora).
+ */
+export function furosDePol(ops, polNoFimDoDia = {}, hoje = diaDe(Date.now() / 1000)) {
+  const furos = {};
+  let pol = 0;
+  const dias = [...new Set(ops.map((o) => diaDe(o.unix)))].sort();
+  for (const k of dias) {
+    for (const o of ops) if (diaDe(o.unix) === k) pol += polDaOp(o);
+    const real = polNoFimDoDia[k];
+    if (k < hoje && Number.isFinite(real)) {
+      if (Math.abs(real - pol) > 1e-6) furos[k] = real - pol;
+      pol = real;
+    }
+  }
+  return furos;
+}
+
+/** Blocos em que vale ler o saldo de POL (antes e depois de cada operação dos dias com furo). */
+export function blocosParaConferir(ops, furos, minimo = 0.01) {
+  const b = new Set();
+  for (const o of ops) if (Math.abs(furos[diaDe(o.unix)] || 0) >= minimo && o.bloco > 0) { b.add(o.bloco - 1); b.add(o.bloco); }
+  return [...b].sort((x, y) => x - y);
+}
+
+/**
+ * Põe o POL que o explorador não mostrou na operação certa: compara o saldo de POL antes e depois do bloco
+ * de cada operação. Ex.: POL devolvido por um contrato numa troca vira parte da troca (e não lucro).
+ * O que sobrar no dia (POL que chegou num bloco sem operação conhecida) vira uma entrada: é dinheiro que
+ * chegou de fora, não resultado.
+ */
+export function corrigirPol(ops, furos, saldoNoBloco = {}, P = {}, eu = "", minimo = 0.01) {
+  const saida = ops.map((o) => ({ ...o, itens: o.itens.map((i) => ({ ...i })) }));
+  const mudou = new Set();
+  const extras = [];
+  for (const [k, furo] of Object.entries(furos)) {
+    if (Math.abs(furo) < minimo) continue;
+    const doDia = saida.filter((o) => diaDe(o.unix) === k);
+    if (!doDia.length) continue;
+    let achado = 0;
+    for (const b of [...new Set(doDia.map((o) => o.bloco))]) {
+      const antes = saldoNoBloco[b - 1], depois = saldoNoBloco[b];
+      if (!Number.isFinite(antes) || !Number.isFinite(depois)) continue;
+      const doBloco = saida.filter((o) => o.bloco === b);
+      const falta = depois - antes - doBloco.reduce((s, o) => s + polDaOp(o), 0);
+      if (Math.abs(falta) < 1e-6) continue;
+      const alvo = doBloco.find((o) => o.minha) || doBloco[0];
+      alvo.itens.push({ sim: "POL", tipo: "POL", nativo: true, qtd: Math.abs(falta), dir: falta > 0 ? 1 : -1, outro: alvo.para, contrato: true, interna: true });
+      juntar(alvo);
+      mudou.add(alvo);
+      achado += falta;
+    }
+    const resto = furo - achado;
+    if (resto >= minimo) {
+      const ult = doDia[doDia.length - 1];
+      const o = classificar({ hash: "", unix: ult.unix + 1, bloco: ult.bloco, para: "", ok: true, metodo: "", minha: false, taxaPol: 0, contrapartes: [""], itens: [{ sim: "POL", tipo: "POL", nativo: true, qtd: resto, dir: 1, outro: "", contrato: false }] }, P, eu);
+      extras.push({ ...o, titulo: "Recebeu POL (o explorador não mostrou a operação)", foraDoHistorico: true });
+    }
+  }
+  return saida.map((o) => (mudou.has(o) ? classificar(o, P, eu) : o)).concat(extras).sort((a, b) => a.unix - b.unix || a.bloco - b.bloco);
 }
 
 /** Em que gaveta cada operação cai. Escrito para a pessoa: "Trocou BRZ por BRLS", "Pagou um trabalho". */
