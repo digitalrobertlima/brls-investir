@@ -6,7 +6,7 @@
 // =====================================================================
 // rede-ponte.js e rede-educada.js já foram carregados por inicio.js, nesta ordem.
 
-import { MOEDAS, ORDEM, diaDe, montarOperacoes, criarPrecos, limparPicos, simular, resumir } from "./balanco.js";
+import { MOEDAS, ORDEM, diaDe, montarOperacoes, criarPrecos, limparPicos, simular, resumir, furosDePol, blocosParaConferir, corrigirPol } from "./balanco.js";
 import * as F from "./fontes.js";
 import { desenharGrafico } from "./grafico.js";
 
@@ -90,7 +90,7 @@ async function carregar(c, forcar = false) {
     const h = await F.lerHistorico(c, g, progresso);
     const dados = {
       txs: h.txs.map(enxugar.tx), transferencias: h.transferencias.map(enxugar.tr), internas: h.internas.map(enxugar.in),
-      devolucoes: { ...g.devolucoes }, polDia: { ...g.polDia }, completo: h.completo, quando: Date.now(),
+      devolucoes: { ...g.devolucoes }, polDia: { ...g.polDia }, polBloco: { ...(g.polBloco || {}) }, completo: h.completo, quando: Date.now(),
     };
     Object.assign(dados.devolucoes, await F.lerDevolucoesPol(c, dados.txs, dados.devolucoes, progresso));
     let ops = montarOperacoes({ carteira: c, txs: dados.txs, transferencias: dados.transferencias, internas: dados.internas, tokens, protocolo: P, devolucoesPol: dados.devolucoes });
@@ -99,6 +99,14 @@ async function carregar(c, forcar = false) {
     const ultimo = {};
     for (const o of ops) { const k = diaDe(o.unix); if (k < hoje && o.bloco > (ultimo[k] || 0)) ultimo[k] = o.bloco; }
     Object.assign(dados.polDia, await F.lerPolPorDia(c, ultimo, dados.polDia, progresso));
+    // Dia em que o POL de verdade não bate com o histórico: lê o saldo antes e depois de cada operação
+    // para pôr o POL que faltou na operação certa (em vez de virar "Ajustes", que contava como lucro)
+    const furos = furosDePol(ops, dados.polDia, hoje);
+    const blocos = blocosParaConferir(ops, furos);
+    if (blocos.length) {
+      Object.assign(dados.polBloco, await F.lerPolNosBlocos(c, blocos, dados.polBloco, progresso).catch(() => ({})));
+      ops = corrigirPol(ops, furos, dados.polBloco, P, c);
+    }
     guardar(c, dados);
     progresso("Lendo os saldos de hoje…");
     const [agoraSaldos, uni, precosHist, precosAgora] = await Promise.all([
@@ -232,7 +240,7 @@ function desenhar() {
 
     <section class="cartao">
       <h2>Operações do período</h2>
-      ${r.operacoes.length ? `<ul class="ops">${r.operacoes.slice(-40).reverse().map((o) => `<li><span>${esc(o.titulo)}<br><small class="mudo">${esc(new Date(o.unix * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }))}${o.minha ? ` · taxa ${qtd(o.taxaPol, "POL")} POL` : ""}</small></span><a href="https://digitalrobertlima.github.io/xBRL/wallet/comprovante.html?rede=137&tx=${esc(o.hash)}" target="_blank" rel="noopener">comprovante</a></li>`).join("")}</ul>` : `<p class="mudo">Nenhuma operação neste período.</p>`}
+      ${r.operacoes.length ? `<ul class="ops">${r.operacoes.slice(-40).reverse().map((o) => `<li><span>${esc(o.titulo)}<br><small class="mudo">${esc(new Date(o.unix * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }))}${o.minha ? ` · taxa ${qtd(o.taxaPol, "POL")} POL` : ""}</small></span>${o.hash ? `<a href="https://digitalrobertlima.github.io/xBRL/wallet/comprovante.html?rede=137&tx=${esc(o.hash)}" target="_blank" rel="noopener">comprovante</a>` : ""}</li>`).join("")}</ul>` : `<p class="mudo">Nenhuma operação neste período.</p>`}
     </section>
 
     ${avisos.length ? `<section class="cartao aviso">${avisos.map((a) => `<p>⚠️ ${esc(a)}</p>`).join("")}</section>` : ""}

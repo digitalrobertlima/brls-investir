@@ -1,6 +1,6 @@
 // Testes do cálculo do balanço (sem internet): uma carteira de mentira com cada tipo de operação.
 // A regra principal: a conta sempre fecha (início + entradas − saídas + preço − trocas − taxas + ajustes = hoje).
-import { montarOperacoes, criarPrecos, simular, resumir, limparPicos, diaDe } from "../src/balanco.js";
+import { montarOperacoes, criarPrecos, simular, resumir, limparPicos, diaDe, furosDePol, blocosParaConferir, corrigirPol } from "../src/balanco.js";
 
 let falhas = 0, total = 0;
 const ok = (nome, cond, extra = "") => { total++; if (cond) console.log(`PASS  ${nome}`); else { falhas++; console.log(`FAIL  ${nome} ${extra}`); } };
@@ -131,6 +131,31 @@ ok("taxas do criador somadas à parte", perto(rT.taxasCriador, 0.05) && perto(rT
 // Posição da Uniswap lida na rede: o que mudou lá dentro é resultado de investir, não ajuste
 const r4 = resumir(simular({ operacoes: [ops3[0]], preco, agora: { saldos: { BRL: 0, USD: 0, BTC: 0, ETH: 0, POL: 0 }, pol: 0, uniswap: { BRL: 4, USD: 1, BTC: 0, ETH: 0, POL: 0 }, unix: hoje.getTime() / 1000 } }), 0, [ops3[0]]);
 ok("Uniswap lida na rede: 10 reais viraram 4 reais + 1 dólar", perto(r4.investir, 4 + 5.5 - 10) && perto(r4.sobra, 0) && perto(r4.uniswap.USD, 1), `investir=${r4.investir} ajuste=${r4.ajuste}`);
+
+// POL que o explorador não mostrou: (1) devolvido por um contrato numa troca, (2) chegado de fora num bloco sem operação nossa
+const ROT = "0x00000000000000000000000000000000000000d2";
+const opsF = montarOperacoes({ carteira: EU, txs: [
+  { hash: "0xc1", timestamp: diaAtras(3), block_number: 100, status: "ok", value: wei(10), fee: { value: "0" }, from: { hash: P }, to: { hash: EU } },
+  { hash: "0xc2", timestamp: diaAtras(2), block_number: 200, status: "ok", fee: { value: wei(0.1) }, from: { hash: EU }, to: { hash: ROT, is_contract: true } },
+  { hash: "0xc3", timestamp: diaAtras(2), block_number: 250, status: "ok", value: wei(1), fee: { value: wei(0.1) }, from: { hash: EU }, to: { hash: P } },
+], transferencias: [
+  { transaction_hash: "0xc2", timestamp: diaAtras(2), block_number: 200, log_index: 0, total: { value: wei(5) }, token: { address_hash: BRLS, type: "ERC-20" }, from: { hash: EU }, to: { hash: ROT, is_contract: true } },
+], internas: [], tokens: TOKENS, protocolo: PROT });
+// De verdade: a troca devolveu 12 POL (interna perdida) e chegaram 3 POL de fora no bloco 230
+const real = { [diaDe(Date.parse(diaAtras(3)) / 1000)]: 10, [diaDe(Date.parse(diaAtras(2)) / 1000)]: 10 - 0.1 + 12 + 3 - 1 - 0.1 };
+const furosF = furosDePol(opsF, real, diaDe(hoje.getTime() / 1000));
+ok("furo de POL achado no dia certo", Object.keys(furosF).length === 1 && perto(Object.values(furosF)[0], 15, 1e-9), JSON.stringify(furosF));
+const blocosF = blocosParaConferir(opsF, furosF);
+ok("lê só os blocos do dia com furo", JSON.stringify(blocosF) === JSON.stringify([199, 200, 249, 250]), JSON.stringify(blocosF));
+const saldoB = { 199: 10, 200: 10 - 0.1 + 12, 249: 10 - 0.1 + 12 + 3, 250: 10 - 0.1 + 12 + 3 - 1 - 0.1 };
+const opsC = corrigirPol(opsF, furosF, saldoB, PROT, EU);
+const c2 = opsC.find((o) => o.hash === "0xc2"), fora = opsC.find((o) => o.foraDoHistorico);
+ok("POL devolvido entra na própria troca", c2.cat === "troca" && perto(c2.itens.find((i) => i.nativo).qtd, 12, 1e-9), c2.titulo);
+ok("POL de bloco desconhecido vira entrada (não lucro)", fora && fora.cat === "entrou" && perto(fora.itens[0].qtd, 3, 1e-9) && !fora.hash);
+ok("depois de corrigir, o dia fecha", Object.keys(furosDePol(opsC, real, diaDe(hoje.getTime() / 1000))).length === 0);
+const precoF = criarPrecos({ dolar: {}, usd: {}, agora: { USD_BRL: 5, POL: 0.1 }, hoje: diaDe(hoje.getTime() / 1000) });
+const rF = resumir(simular({ operacoes: opsC, preco: precoF, polNoFimDoDia: real, agora: { saldos: { BRL: 0, USD: 0, BTC: 0, ETH: 0, POL: 0 }, pol: real[diaDe(Date.parse(diaAtras(2)) / 1000)], unix: hoje.getTime() / 1000 } }), 0, opsC);
+ok("sem ajuste de POL: o POL achado não vira lucro escondido", perto(rF.ajusteDet?.["POL na carteira"] || 0, 0) && perto(rF.entrou, 10 * 0.5 + 3 * 0.5), JSON.stringify({ det: rF.ajusteDet, entrou: rF.entrou }));
 
 console.log(`\n${total - falhas}/${total} verificações passaram.`);
 if (falhas) process.exit(1);

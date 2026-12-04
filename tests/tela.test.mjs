@@ -63,7 +63,7 @@ function rpc(c) {
   }
   if (c.method === "eth_call" && c.params[0].data === "0x3850c7bd") return "0x" + w(sqrtX96) + "0".repeat(64 * 6);
   if (c.method === "eth_call" && c.params[0].data.startsWith("0x1698ee82")) return "0x" + POOL.padStart(64, "0");
-  if (c.method === "eth_getBalance") return hex(1.99);
+  if (c.method === "eth_getBalance") return c.params[1] === "latest" ? hex(1.99) : null; // histórico de POL: sem arquivo (não corrige)
   if (c.method === "eth_call") {
     const { to, data } = c.params[0];
     if (data.startsWith("0xee94f461")) return "0x" + "0".repeat(128);
