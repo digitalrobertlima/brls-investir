@@ -28,6 +28,11 @@ const dataBr = (k) => new Date(`${k}T12:00:00Z`).toLocaleDateString("pt-BR", { d
 const tom = (v) => (v > 0.005 ? "sobe" : v < -0.005 ? "desce" : "");
 
 const CHAVE = "brls-investir.v1.";
+// "Em breve" (decisão do dono, 18/12/2026): o balanço ainda tem números errados. Não mostrar dado falso.
+// O dono continua revisando com ?revisar=1 no endereço.
+const EM_BREVE = true;
+const REVISAR = new URLSearchParams(location.search).get("revisar") === "1";
+const FECHADO = EM_BREVE && !REVISAR;
 const PERIODOS = [[7, "7 dias"], [30, "30 dias"], [90, "90 dias"], [365, "1 ano"], [0, "Tudo"]];
 const S = { conta: null, deCarteira: false, periodo: Number(localStorage.getItem(CHAVE + "periodo") ?? 30), dados: null, dias: null, ops: [], lendo: false };
 
@@ -148,7 +153,20 @@ function telaEntrada() {
     <p class="mudo pe">Dentro da Caixa Forte, o balanço abre sozinho com a sua carteira.</p>`;
 }
 
+function telaEmBreve() {
+  $("#conta").hidden = true;
+  $("#corpo").innerHTML = `
+    <section class="cartao">
+      <h2>Meu balanço: em breve</h2>
+      <p>Esta tela vai mostrar o que aconteceu com o seu dinheiro: quanto entrou, quanto saiu, as taxas e quanto cada moeda subiu ou caiu.</p>
+      <p><b>Por que ainda não?</b> Nos testes, alguns números saíram errados. Preferimos não mostrar nada a mostrar uma conta errada sobre o seu dinheiro.</p>
+      <p class="mudo">O seu saldo de verdade continua na carteira BRLS e na Caixa Forte. Este app só lê; nunca mexe no seu dinheiro.</p>
+      <p class="mudo">Sabe programar e quer ajudar? O código é aberto: github.com/digitalrobertlima/brls-investir</p>
+    </section>`;
+}
+
 function abrir(c) {
+  if (FECHADO) { telaEmBreve(); return; }
   S.conta = c;
   guardarConta(c);
   $("#conta").textContent = curto(c);
@@ -270,10 +288,11 @@ document.addEventListener("submit", (ev) => {
 document.addEventListener("input", (ev) => { if (ev.target.id === "campo-conta") ev.target.setCustomValidity(""); });
 
 // Atualiza sozinho a cada 5 min com a tela aberta (rede educada: nunca menos de 20 s)
-setInterval(() => { if (!document.hidden && S.conta && S.dias && !S.lendo) carregar(S.conta); }, 300_000);
+setInterval(() => { if (!FECHADO && !document.hidden && S.conta && S.dias && !S.lendo) carregar(S.conta); }, 300_000);
 
 const daUrl = new URLSearchParams(location.search).get("conta");
-if (valida(daUrl)) abrir(daUrl.toLowerCase());
+if (FECHADO) telaEmBreve();
+else if (valida(daUrl)) abrir(daUrl.toLowerCase());
 else if (window.parent === window) telaEntrada();
 else { telaEntrada(); progresso(""); }
 

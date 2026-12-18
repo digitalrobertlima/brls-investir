@@ -102,7 +102,16 @@ await pagina.route(/^https:\/\//, async (route) => {
   return route.fulfill({ status: 404, body: "" });
 });
 
-await pagina.goto(`http://127.0.0.1:${porta}/`);
+// Em breve: sem ?revisar=1 o app não lê nada da internet e não mostra números
+let pedidos = 0;
+pagina.on("request", (r) => { if (!r.url().startsWith(`http://127.0.0.1:${porta}`)) pedidos++; });
+await pagina.goto(`http://127.0.0.1:${porta}/?conta=${EU}`);
+await pagina.waitForSelector("h2");
+ok("em breve: mostra o aviso com o motivo", /em breve/i.test(await pagina.textContent("h2")) && (await pagina.textContent("body")).includes("Por que ainda não?"));
+ok("em breve: não lê nada da internet", pedidos === 0, `${pedidos} pedidos`);
+ok("em breve: não mostra saldo nem campo de endereço", !(await pagina.$(".cedula")) && !(await pagina.$("#campo-conta")));
+
+await pagina.goto(`http://127.0.0.1:${porta}/?revisar=1`);
 await pagina.waitForSelector("#campo-conta");
 ok("sem conta: pede o endereço", await pagina.isVisible("#campo-conta"));
 await pagina.fill("#campo-conta", "0x123");

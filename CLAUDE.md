@@ -10,3 +10,4 @@ App da rede BRLS (dono: Robert). As regras do ecossistema estão no `CLAUDE.md` 
 6. **APK da Caixa Forte**: `src/rede-ponte.js` é o primeiro import, e `src/inicio.js` garante a ordem.
 7. Identidade visual "Cédula viva" (tokens em `estilo.css`, iguais aos de `xBRL/wallet/estilo.css`). Português simples; todo texto vindo de fora passa por `esc()`.
 8. Antes de publicar: `npm test` verde.
+9. **Meu balanço: em breve** (decisão do dono, 18/12/2026): os números ainda têm erros, então o app mostra só o aviso, sem ler nada da internet. Para revisar, abra com `?revisar=1`. Só tire o "em breve" (`EM_BREVE` em `src/app.js`) com nova decisão do dono.
