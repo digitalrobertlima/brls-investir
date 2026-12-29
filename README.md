@@ -15,6 +15,18 @@ App da rede **BRLS — Real Soberano** para acompanhar o seu dinheiro com honest
 
 **Sem promessa de rendimento.** O app mostra só o que já aconteceu. Nada de "rende X% ao ano".
 
+## Telas
+
+Computador, tablet e celular. Hoje o app mostra só o aviso de "em breve".
+
+![Tela Meu balanço, em breve](docs/telas/investir.webp)
+
+### Perguntar a uma IA
+
+O botão **💬 Perguntar a uma IA como funciona** mostra um texto de até 1.500 letras para colar em qualquer IA e tirar dúvidas. Ele é fixo e só explica o app: não leva endereço, saldo, chave nem palavras. O texto mora em `src/resumo-ia.js`; mudou uma regra citada ali, atualize-o.
+
+![Caixa com o texto para a IA, no computador, no tablet e no celular](docs/telas/investir-ia.webp)
+
 ## De onde vêm os dados
 
 | O quê | Fonte |
