@@ -111,6 +111,28 @@ ok("em breve: mostra o aviso com o motivo", /em breve/i.test(await pagina.textCo
 ok("em breve: não lê nada da internet", pedidos === 0, `${pedidos} pedidos`);
 ok("em breve: não mostra saldo nem campo de endereço", !(await pagina.$(".cedula")) && !(await pagina.$("#campo-conta")));
 
+// Perguntar a uma IA: texto curto, fixo, mostrado antes; copia ou deixa marcado
+const { RESUMO_IA, TETO_IA } = await import(join(raiz, "src/resumo-ia.js"));
+ok(`texto para a IA cabe em ${TETO_IA} letras`, RESUMO_IA.length <= TETO_IA, `${RESUMO_IA.length}`);
+ok("texto para a IA não leva endereço nem promete rendimento", !/0x[0-9a-f]{4}/i.test(RESUMO_IA) && !/rende|a\.a\.|APY|ao ano/i.test(RESUMO_IA.replace("Não promete rendimento", "")));
+ok("texto manda a IA não pedir as palavras", /não me peça minhas palavras/.test(RESUMO_IA));
+await pagina.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { globalThis.__copiado = t; } } }));
+await pagina.click("#ia");
+ok("a pessoa vê o texto antes de copiar", (await pagina.inputValue("#ia-texto")) === RESUMO_IA);
+await pagina.click("#ia-copiar");
+ok("copia o mesmo texto e avisa", (await pagina.evaluate(() => globalThis.__copiado)) === RESUMO_IA && /Copiado/.test(await pagina.textContent("#ia-aviso")));
+await pagina.click("#ia-fechar");
+await pagina.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new Error("negado"); } } }));
+await pagina.click("#ia");
+await pagina.click("#ia-copiar");
+ok("sem permissão de copiar, o texto fica marcado", await pagina.evaluate(() => { const t = document.querySelector("#ia-texto"); return t.selectionEnd - t.selectionStart === t.value.length; }));
+for (const w of [320, 820, 1440]) {
+  await pagina.setViewportSize({ width: w, height: 800 });
+  ok(`caixa da IA cabe em ${w}px`, await pagina.evaluate(() => { const r = document.querySelector("#ia-caixa").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth; }));
+}
+await pagina.click("#ia-fechar");
+await pagina.setViewportSize({ width: 390, height: 844 });
+
 await pagina.goto(`http://127.0.0.1:${porta}/?revisar=1`);
 await pagina.waitForSelector("#campo-conta");
 ok("sem conta: pede o endereço", await pagina.isVisible("#campo-conta"));

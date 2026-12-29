@@ -126,3 +126,12 @@ main { max-width: 560px; margin: 0 auto; padding: 16px 16px 48px; }
 .ops li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px dashed rgba(62, 125, 102, .6); }
 .ops li:first-child { border-top: 0; }
 .ops a { font-size: var(--t-1); white-space: nowrap; }
+
+/* ---------- Perguntar a uma IA ---------- */
+.rodape { max-width: 560px; margin: 0 auto; padding: 0 16px calc(32px + env(safe-area-inset-bottom)); text-align: center; }
+#ia-caixa { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 20px; color: var(--papel); background: var(--folha); border: 1px solid var(--gravura-viva); border-radius: var(--raio); }
+#ia-caixa::backdrop { background: rgba(6, 23, 16, .82); }
+#ia-caixa .btn { width: 100%; }
+#ia-caixa p { margin: 10px 0; }
+#ia-texto { display: block; width: 100%; padding: 12px; font: inherit; font-size: 15px; color: var(--papel); background: var(--mata-funda); border: 1px solid var(--gravura); border-radius: 12px; resize: none; }
+#ia-aviso:empty { display: none; }

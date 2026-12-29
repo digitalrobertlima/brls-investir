@@ -11,3 +11,5 @@ App da rede BRLS (dono: Robert). As regras do ecossistema estão no `CLAUDE.md` 
 7. Identidade visual "Cédula viva" (tokens em `estilo.css`, iguais aos de `xBRL/wallet/estilo.css`). Português simples; todo texto vindo de fora passa por `esc()`.
 8. Antes de publicar: `npm test` verde.
 9. **Meu balanço: em breve** (decisão do dono, 18/12/2026): os números ainda têm erros, então o app mostra só o aviso, sem ler nada da internet. Para revisar, abra com `?revisar=1`. Só tire o "em breve" (`EM_BREVE` em `src/app.js`) com nova decisão do dono.
+
+**Perguntar a uma IA** (pedido do dono, 26/12/2026): o texto de `src/resumo-ia.js` é fixo, tem no máximo 1.500 letras e nunca leva endereço, saldo, chave ou palavras. Mudou uma regra ou função citada ali, atualize o texto. Mudou uma tela, atualize a imagem em `docs/telas/` (só dados inventados).
